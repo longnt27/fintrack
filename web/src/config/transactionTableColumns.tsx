@@ -1,3 +1,4 @@
+import { Typography } from "antd";
 // src/config/transactionTableColumns.tsx
 import Balance from '@/components/Balance';
 import { ResolvedTransaction } from '@/hooks/useTransactions'; // Import type
@@ -59,6 +60,14 @@ export const getBaseColumns = () => [
         key: "categoryName",
         sorter: (a: ResolvedTransaction, b: ResolvedTransaction) =>
             (a.categoryName ?? "").localeCompare(b.categoryName ?? ""),
+    },
+    {
+        title: "Detail",
+        key: "detail",
+        dataIndex: "detail",
+        render: (value: string | undefined, record: ResolvedTransaction) => record.ingestion
+            ? <div>{value || '—'}{record.ingestion.needsReview && <div><Typography.Text type="warning">Needs review</Typography.Text></div>}</div>
+            : value || '—',
     },
     {
         title: "Note",

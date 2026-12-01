@@ -1,0 +1,4 @@
+project_id = "fintrack"
+
+[functions.ingest-notification]
+verify_jwt = false

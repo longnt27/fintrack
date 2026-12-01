@@ -7,6 +7,7 @@ import (
 	"fintrack/server/config"
 	"fintrack/server/controller"
 	"fintrack/server/cronjob"
+	"fintrack/server/ingestion"
 	"fintrack/server/middleware"
 	"fintrack/server/money"
 	"fintrack/server/socket"
@@ -59,6 +60,8 @@ func newRouter(cfg config.Config) *gin.Engine {
 		c.Next()
 	}, middleware.RecordPrecondition(), middleware.RateLimit(20, 60, 8192))
 	api.GET("/ws", socket.HandleWebSocket(cfg.AllowedOrigins))
+	gmail, _ := ingestion.NewGmail(cfg.GmailID, cfg.GmailSecret, cfg.GmailRedirect, cfg.GmailEncryptionKey)
+	ingestion.Register(r, api, gmail)
 	agentGateway := agent.Gateway(cfg)
 	api.POST("/agent/draft", agentGateway, middleware.RateLimit(1.0/10, 3, 4096), agent.Handler(cfg))
 	api.POST("/agent/message", agentGateway, middleware.RateLimit(1.0/10, 3, 4096), agent.MessageHandler(cfg))
@@ -119,6 +122,10 @@ func run() error {
 	if err != nil {
 		return err
 	}
+	gmail, err := ingestion.NewGmail(cfg.GmailID, cfg.GmailSecret, cfg.GmailRedirect, cfg.GmailEncryptionKey)
+	if err != nil {
+		return err
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	startup, cancel := context.WithTimeout(ctx, 30*time.Second)
@@ -137,6 +144,12 @@ func run() error {
 	if cfg.CronEnabled {
 		workers.Add(1)
 		go func() { defer workers.Done(); cronjob.Run(workerCtx, cfg.LedgerCurrency) }()
+	}
+	workers.Add(1)
+	go func() { defer workers.Done(); ingestion.Run(workerCtx, cfg.LedgerCurrency) }()
+	if gmail != nil {
+		workers.Add(1)
+		go func() { defer workers.Done(); gmail.Run(workerCtx) }()
 	}
 	defer func() { stopWorker(); workers.Wait() }()
 	server := &http.Server{Addr: ":" + cfg.Port, Handler: newRouter(cfg), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 45 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 32 << 10}

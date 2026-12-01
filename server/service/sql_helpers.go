@@ -2,6 +2,7 @@ package service
 
 import (
 	"database/sql"
+	"encoding/json"
 	"fintrack/server/model"
 	"fintrack/server/money"
 	"go.mongodb.org/mongo-driver/bson/primitive"
@@ -76,9 +77,19 @@ func scanTransaction(s rowScanner) (model.Transaction, error) {
 	var amount int64
 	var src, dst, category, subscription sql.NullString
 	var occurrence sql.NullTime
+	var prediction []byte
+	var detail string
 	if err := s.Scan(&id, &v.Creator, &v.Currency, &amount, &v.DateTime, &v.Type, &src, &dst, &category, &v.Note,
-		&v.RequestKey, &v.RequestHash, &subscription, &occurrence, &v.LastUpdate, &v.IsDeleted); err != nil {
+		&v.RequestKey, &v.RequestHash, &subscription, &occurrence, &v.LastUpdate, &v.IsDeleted, &detail, &prediction); err != nil {
 		return v, err
+	}
+	if detail != "" {
+		v.Detail = &detail
+	}
+	if len(prediction) > 0 {
+		if err := json.Unmarshal(prediction, &v.Ingestion); err != nil {
+			return v, err
+		}
 	}
 	parsed, err := parseID(id)
 	if err != nil {

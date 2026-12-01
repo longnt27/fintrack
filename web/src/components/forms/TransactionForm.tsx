@@ -4,6 +4,7 @@ import { Account } from "@/models/Account";
 import { Category } from "@/models/Category";
 import { Saving } from "@/models/Saving";
 import { Transaction } from "@/models/Transaction";
+import { ingestionRequest } from "@/services/ingestionService";
 import { getStoredAccounts } from "@/services/accountService";
 import { getStoredCategories } from "@/services/categoryService";
 import { getStoredSavings } from "@/services/savingService";
@@ -11,6 +12,7 @@ import type { TransactionValues } from "@/utils/transactionUtils";
 import { normalizeTransaction } from "@/utils/transactionUtils";
 import type { RadioChangeEvent } from "antd";
 import {
+Alert,
 Button,
 DatePicker,
 Form,
@@ -35,6 +37,7 @@ const TransactionForm: React.FC<TransactionFormProps> = ({ transaction, onSubmit
     const moneyRule = { validator: (_: unknown, value: unknown) => validateMoney(value, precision, true) ? Promise.resolve() : Promise.reject(new Error(`Enter a valid ${currency} amount (up to ${precision} decimal places).`)) };
     const submitting = useRef(false);
     const [busy, setBusy] = useState(false);
+    const [ruleStatus, setRuleStatus] = useState("");
     const [transactionType, setTransactionType] = useState<string>('income');
     const [accounts, setAccounts] = useState<Account[]>([]);
     const [savings, setSavings] = useState<Saving[]>([]);
@@ -87,6 +90,22 @@ const TransactionForm: React.FC<TransactionFormProps> = ({ transaction, onSubmit
         try { await onSubmit(updatedTransaction); } finally { submitting.current = false; setBusy(false); }
     };
 
+    const rememberLabels = async () => {
+        const category = form.getFieldValue('category');
+        const detail = (form.getFieldValue('detail') ?? '').trim();
+        const chosen = categories.find(item => item._id === category && item.name !== 'Uncategorized');
+        if (!chosen && !detail) {
+            setRuleStatus('Choose a category or enter a detail first.');
+            return;
+        }
+        setBusy(true);
+        try {
+            await ingestionRequest('/rules/' + transaction._id, 'PUT', { category: chosen?._id ?? '', detail });
+            setRuleStatus('Rule saved for this counterparty.');
+        } catch { setRuleStatus('Could not save that rule.'); }
+        finally { setBusy(false); }
+    };
+
     const renderAccountOptions = () =>
         combinedAccounts.map(acc => (
             <Select.Option key={acc._id} value={acc._id}>
@@ -104,6 +123,16 @@ const TransactionForm: React.FC<TransactionFormProps> = ({ transaction, onSubmit
             requiredMark={false}
             onFinish={handleFinish}
         >
+            {transaction.ingestion && transaction.type !== 'transfer' && <Alert
+                style={{ marginBottom: 16 }} type={transaction.ingestion.needsReview ? 'warning' : 'info'}
+                message={transaction.ingestion.needsReview ? 'Needs review' : 'Automatic classification'}
+                description={[
+                    categories.find(item => item._id === transaction.ingestion?.predictedCategory)?.name
+                        ? `Category suggestion: ${categories.find(item => item._id === transaction.ingestion?.predictedCategory)?.name} (${Math.round(transaction.ingestion.categoryConfidence * 100)}%)` : 'No category suggestion',
+                    transaction.ingestion.predictedDetail
+                        ? `Detail suggestion: ${transaction.ingestion.predictedDetail} (${Math.round(transaction.ingestion.detailConfidence * 100)}%)` : 'No detail suggestion',
+                ].join(' · ')}
+            />}
             <Form.Item
                 name="type"
                 wrapperCol={{ span: 24 }}
@@ -204,16 +233,25 @@ const TransactionForm: React.FC<TransactionFormProps> = ({ transaction, onSubmit
                 )
             }
 
+            <Form.Item name="detail" label="Detail" rules={[{
+                validator: (_, value: string | undefined) => new TextEncoder().encode(value ?? '').length <= 120
+                    ? Promise.resolve() : Promise.reject(new Error('Detail is too long.')),
+            }]}>
+                <Input placeholder="e.g. Lunch or Coffee" maxLength={120} />
+            </Form.Item>
+
             <Form.Item name="note" label="Note">
                 <Input.TextArea maxLength={500} placeholder="Enter a note" />
             </Form.Item>
 
             <Form.Item>
                 <Space style={{ display: 'flex', justifyContent: 'end' }}>
+                    {transaction.ingestion && transaction.type !== 'transfer' && <Button disabled={busy} onClick={() => void rememberLabels()}>Save counterparty rule</Button>}
                     <Button onClick={onCancel}>Cancel</Button>
                     <Button type="primary" htmlType="submit" loading={busy} disabled={busy}>Submit</Button>
                 </Space>
             </Form.Item>
+            {ruleStatus && <p role="status">{ruleStatus}</p>}
         </Form >
     );
 };

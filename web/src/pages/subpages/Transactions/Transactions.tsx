@@ -1,3 +1,4 @@
+import IngestionReview from '@/components/IngestionReview';
 import Subtitle from '@/components/Subtitle';
 import Title from '@/components/Title';
 import TransactionTable from '@/components/TransactionTable';
@@ -11,6 +12,7 @@ const Transactions = () => {
             <Title>Transactions</Title>
             <Subtitle>View, manage and export your transactions with filters and sortings.</Subtitle>
             </Row>
+        <IngestionReview />
         <TransactionTable />
         </>
     );

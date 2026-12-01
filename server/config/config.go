@@ -11,16 +11,17 @@ import (
 )
 
 type Config struct {
-	LedgerCurrency           string
-	Environment, Port        string
-	DatabaseURL              string
-	SupabaseURL, SupabaseKey string
-	AllowedOrigins           []string
-	AgentEnabled             bool
-	AgentKey, AgentModel     string
-	CronEnabled              bool
-	AgentChangesDisabled     bool
-	AgentPricing             AgentPricing
+	LedgerCurrency                                          string
+	Environment, Port                                       string
+	DatabaseURL                                             string
+	SupabaseURL, SupabaseKey                                string
+	AllowedOrigins                                          []string
+	AgentEnabled                                            bool
+	AgentKey, AgentModel                                    string
+	CronEnabled                                             bool
+	AgentChangesDisabled                                    bool
+	AgentPricing                                            AgentPricing
+	GmailID, GmailSecret, GmailRedirect, GmailEncryptionKey string
 }
 
 func Load() (Config, error) { return Parse(os.Getenv) }
@@ -36,7 +37,9 @@ func Parse(env func(string) string) (Config, error) {
 	c := Config{LedgerCurrency: value("LEDGER_CURRENCY", ""), Environment: value("APP_ENV", "development"), Port: value("PORT", "8080"),
 		DatabaseURL: value("DATABASE_URL", ""),
 		SupabaseURL: strings.TrimRight(value("SUPABASE_URL", ""), "/"), SupabaseKey: value("SUPABASE_ANON_KEY", ""),
-		AgentKey: value("GEMINI_API_KEY", ""), AgentModel: value("AGENT_MODEL", "")}
+		AgentKey: value("GEMINI_API_KEY", ""), AgentModel: value("AGENT_MODEL", ""),
+		GmailID: value("GMAIL_CLIENT_ID", ""), GmailSecret: value("GMAIL_CLIENT_SECRET", ""),
+		GmailRedirect: value("GMAIL_REDIRECT_URI", ""), GmailEncryptionKey: value("GMAIL_ENCRYPTION_KEY", "")}
 	if c.Environment != "development" && c.Environment != "test" && c.Environment != "production" {
 		return c, fmt.Errorf("APP_ENV must be development, test or production")
 	}

@@ -16,7 +16,7 @@ import (
 )
 
 func validateTransaction(tx model.Transaction) error {
-	if tx.Creator == "" || tx.DateTime.IsZero() || tx.Amount <= 0 || money.Validate(tx.Amount, tx.Currency) != nil || len(tx.Note) > 500 {
+	if tx.Creator == "" || tx.DateTime.IsZero() || tx.Amount <= 0 || money.Validate(tx.Amount, tx.Currency) != nil || len(tx.Note) > 500 || len(tx.DetailValue()) > 120 {
 		return errors.New("invalid transaction")
 	}
 	switch tx.Type {

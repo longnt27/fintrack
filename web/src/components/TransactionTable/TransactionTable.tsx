@@ -1,3 +1,4 @@
+import { getMessageApi } from '@/utils/messageProvider';
 import type { Transaction } from "@/models/Transaction";
 import { Spin,Table } from "antd";
 import React,{ useMemo,useState } from "react";
@@ -36,6 +37,9 @@ const TransactionTable: React.FC = () => {
         isFilterActive,
         resetFilters
     } = useTransactionFilters(rawTransactions);
+
+    const [reviewOnly, setReviewOnly] = useState(false);
+    const visibleTransactions = reviewOnly ? filteredTransactions.filter(tx => tx.ingestion?.needsReview) : filteredTransactions;
 
     const notifications = useNotifications();
 
@@ -116,7 +120,8 @@ const TransactionTable: React.FC = () => {
     const handleSubmitTransaction = async (values: Partial<Transaction>) => {
         try {
             if (transactionToEdit) {
-                await updateTransaction(transactionToEdit._id, values);
+                const revision = transactionToEdit.lastUpdate;
+                await updateTransaction(transactionToEdit._id, values, revision instanceof Date ? revision.toISOString() : revision);
             } else {
                 const finalValues = {
                     ...defaultTransaction,
@@ -127,7 +132,7 @@ const TransactionTable: React.FC = () => {
             }
             handleCancelAddEdit();
         } catch (error) {
-            console.error("Submission failed in modal:", error)
+            getMessageApi().error(error instanceof Error ? error.message : "Could not save transaction.");
         }
     };
 
@@ -183,9 +188,13 @@ const TransactionTable: React.FC = () => {
     return (
         <>
             {/* Render the Action Bar */}
+            <label style={{ display: 'inline-flex', gap: 8, margin: '12px 0' }}>
+                <input type="checkbox" checked={reviewOnly} onChange={e => setReviewOnly(e.target.checked)} />
+                Needs review
+            </label>
             <TransactionActionBar
                 isFilterActive={isFilterActive}
-                filteredCount={filteredTransactions.length}
+                filteredCount={visibleTransactions.length}
                 totalCount={rawTransactions.length}
                 onShowFilters={() => setShowFilterModal(true)}
                 selectMode={selectMode}
@@ -202,7 +211,7 @@ const TransactionTable: React.FC = () => {
             <Spin spinning={isLoading}>
                 <Table<ResolvedTransaction>
                     rowKey="_id"
-                    dataSource={filteredTransactions}
+                    dataSource={visibleTransactions}
                     columns={columns}
                     rowSelection={rowSelection}
                     rowClassName={() => "transaction-table-row"}
@@ -233,7 +242,7 @@ const TransactionTable: React.FC = () => {
             <ExportModal
                 open={isExportModalVisible}
                 onCancel={hideExportModal}
-                onOk={() => exportData(filteredTransactions)}
+                onOk={() => exportData(visibleTransactions)}
                 columns={columnsConfig}
                 selectedColumns={selectedColumns}
                 selectedFileType={selectedFileType}

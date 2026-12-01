@@ -7,11 +7,20 @@ export FINTRACK_CI=1 DATABASE_TEST_URL='postgres://fintrack:fintrack@127.0.0.1:5
 api=$!
 node e2e/serve.mjs >e2e/fixture-logs/web.log 2>&1 &
 web=$!
-trap 'kill "$api" "$web" 2>/dev/null || true; wait "$api" 2>/dev/null || true' EXIT
+edge=
+trap 'kill "$api" "$web" ${edge:+"$edge"} 2>/dev/null || true; wait "$api" 2>/dev/null || true' EXIT
+if [[ "${FINTRACK_INGESTION_E2E:-}" == 1 ]]; then
+  deno run --allow-net=127.0.0.1:54321,127.0.0.1:8089 e2e/ingestion-edge.ts >e2e/fixture-logs/ingestion-edge.log 2>&1 &
+  edge=$!
+fi
 ready=false
 for i in $(seq 1 60);do
  if curl --fail --silent http://127.0.0.1:5173/readyz >/dev/null;then ready=true;break;fi
  sleep 1
 done
 $ready
-npm --prefix e2e test
+if [[ "${FINTRACK_INGESTION_E2E:-}" == 1 ]]; then
+  npm --prefix e2e test -- ingestion.spec.mjs
+else
+  npm --prefix e2e test
+fi

@@ -29,6 +29,11 @@ type ledgerContractApp struct {
 // loopback fixture URL is checked before opening any connection or executing DDL.
 func resetTestDatabase(t *testing.T) string {
 	t.Helper()
+	return resetTestDatabaseCurrency(t, "USD")
+}
+
+func resetTestDatabaseCurrency(t *testing.T, currency string) string {
+	t.Helper()
 	const fixtureURL = "postgres://fintrack:fintrack@127.0.0.1:55432/fintrack?sslmode=disable"
 	if os.Getenv("DATABASE_TEST_URL") != fixtureURL {
 		t.Fatal("DATABASE_TEST_URL must be the disposable loopback PostgreSQL fixture")
@@ -58,7 +63,7 @@ func resetTestDatabase(t *testing.T) string {
 	if err := util.InitDB(ctx, url); err != nil {
 		t.Fatal(err)
 	}
-	if err := util.EnsureLedger(ctx, "USD"); err != nil {
+	if err := util.EnsureLedger(ctx, currency); err != nil {
 		t.Fatal(err)
 	}
 	return url
@@ -66,7 +71,12 @@ func resetTestDatabase(t *testing.T) string {
 
 func newLedgerContractApp(t *testing.T) *ledgerContractApp {
 	t.Helper()
-	resetTestDatabase(t)
+	return ledgerAppCurrency(t, "USD")
+}
+
+func ledgerAppCurrency(t *testing.T, currency string) *ledgerContractApp {
+	t.Helper()
+	resetTestDatabaseCurrency(t, currency)
 	auth := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		user := map[string]string{"Bearer alpha": "owner-a", "Bearer beta": "owner-b"}[r.Header.Get("Authorization")]
 		if user == "" {
@@ -75,7 +85,7 @@ func newLedgerContractApp(t *testing.T) *ledgerContractApp {
 		}
 		_ = json.NewEncoder(w).Encode(map[string]string{"id": user})
 	}))
-	server := httptest.NewServer(newRouter(config.Config{Environment: "test", SupabaseURL: auth.URL, SupabaseKey: "public-contract-test", AllowedOrigins: []string{"https://app.test"}, LedgerCurrency: "USD"}))
+	server := httptest.NewServer(newRouter(config.Config{Environment: "test", SupabaseURL: auth.URL, SupabaseKey: "public-contract-test", AllowedOrigins: []string{"https://app.test"}, LedgerCurrency: currency}))
 	app := &ledgerContractApp{t: t, server: server, client: &http.Client{Timeout: 15 * time.Second}}
 	t.Cleanup(func() { server.Close(); auth.Close(); _ = util.CloseDB() })
 	return app

@@ -7,6 +7,8 @@ export interface LedgerRow {
   name?: string; icon?: string; type?: string; balance?: string; openingBalance?: string;
   amount?: string; budget?: string; goal?: string; goalDate?: string; createdDate?: string;
   dateTime?: string; sourceAccount?: string; destinationAccount?: string; category?: string;
+  detail?: string;
+  ingestion?: { eventType: string; needsReview: boolean; categoryConfidence: number; detailConfidence: number; predictedCategory?: string | null; predictedDetail: string };
   note?: string; nextActive?: string; interval?: string; startDate?: string;
   isActive?: boolean; maxInterval?: number; remindBefore?: number;
 }
@@ -79,8 +81,17 @@ export function parseRow(value: unknown, config: LedgerConfig): LedgerRow {
       amountMicros(value[key] as string, config.precision);
     }
   }
-  for (const key of ['name', 'icon', 'type', 'note', 'sourceAccount', 'destinationAccount', 'category', 'interval']) {
+  for (const key of ['name', 'icon', 'type', 'note', 'detail', 'sourceAccount', 'destinationAccount', 'category', 'interval']) {
     if (value[key] !== undefined && typeof value[key] !== 'string') throw new Error('Invalid synchronized text.');
+  }
+  if (value.ingestion !== undefined) {
+    const meta = value.ingestion;
+    if (!object(meta) || typeof meta.needsReview !== 'boolean' || typeof meta.eventType !== 'string'
+        || typeof meta.predictedDetail !== 'string'
+        || ![meta.categoryConfidence, meta.detailConfidence].every(v => typeof v === 'number' && v >= 0 && v <= 1)
+        || (meta.predictedCategory != null && (typeof meta.predictedCategory !== 'string' || !idPattern.test(meta.predictedCategory)))) {
+      throw new Error('Invalid synchronized classification.');
+    }
   }
   return value as unknown as LedgerRow;
 }
