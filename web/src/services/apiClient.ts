@@ -16,6 +16,7 @@ export async function apiFetch(path: string, init: RequestInit = {}): Promise<Re
 export async function requireSuccess(response: Response): Promise<void> {
     if (!response.ok) {
         if (response.status === 401) throw new Error('Your session expired. Please sign in again.');
+        if (response.status === 412) throw new Error('This record changed on another device. Close the editor and refresh.');
         if (response.status === 429) throw new Error('Too many requests. Please try again shortly.');
         throw new Error(`The request failed (${response.status}). No local changes were applied.`);
     }

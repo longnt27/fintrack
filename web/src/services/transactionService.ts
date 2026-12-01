@@ -6,6 +6,6 @@ export const fetchTransactions = (year: number) => fetchStreamedEntities(`${URL}
 export const getStoredTransactions = () => getStoredEntities<Transaction>('transactions');
 export const getTransactionById = (id: string) => getEntity<Transaction>('transactions', id);
 export const addTransaction = (transaction: Partial<Transaction>) => addEntity(URL, 'transactions', transaction);
-export const updateTransaction = (id: string, transaction: Partial<Transaction>) => updateEntity(URL, 'transactions', id, transaction);
+export const updateTransaction = (id: string, transaction: Partial<Transaction>, revision?: string) => updateEntity(URL, 'transactions', id, transaction, revision);
 export const deleteTransactions = (ids: string[]) => deleteEntities(URL, 'transactions', ids);
 export const deleteTransactionsLocally = (ids: string[]) => Promise.all(ids.map(id => deleteFromDB('transactions', id)));

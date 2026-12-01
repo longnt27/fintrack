@@ -8,6 +8,8 @@ import { openVault, type Vault, type Draft } from './vault';
 import { DraftSender } from './drafts';
 import Entry from './Entry';
 import Chat from './Chat';
+import TrackingSettings from './TrackingSettings';
+import TransactionClassification from './TransactionClassification';
 import RecordEditor, { type EditableEntity } from './RecordEditor';
 import { Button, Card, ErrorText, Field, Notice, Sheet, palette, styles } from './ui';
 
@@ -23,6 +25,8 @@ export default function Workspace({ auth, owner }: { auth: Auth; owner: string }
   const [error, setError] = useState(''); const [notice, setNotice] = useState(''); const [syncing, setSyncing] = useState(false); const [lastSync, setLastSync] = useState('');
   const [entry, setEntry] = useState(false); const [selected, setSelected] = useState<LedgerRow | null>(null);
   const [editor, setEditor] = useState<{ entity: EditableEntity; row?: LedgerRow } | null>(null);
+  const [tracking, setTracking] = useState<string>();
+  const [reviewOnly, setReviewOnly] = useState(false);
   const [query, setQuery] = useState(''); const [limit, setLimit] = useState(100); const [mutating, setMutating] = useState(false); const [active, setActive] = useState(AppState.currentState === 'active');
   const syncLock = useRef(false); const writeLock = useRef(false); const sender = useRef(new DraftSender()); const ledgerConfig = useRef<LedgerConfig | null>(null);
   useEffect(() => {
@@ -108,7 +112,7 @@ export default function Workspace({ auth, owner }: { auth: Auth; owner: string }
   const month = new Date(); month.setDate(1); month.setHours(0, 0, 0, 0);
   const nextMonth = new Date(month.getFullYear(), month.getMonth() + 1, 1);
   const expenses = data.transactions.filter(t => t.type === 'expense' && t.dateTime && new Date(t.dateTime) >= month && new Date(t.dateTime) < nextMonth);
-  const activity = [...data.transactions].filter(t => (t.note || '').toLowerCase().includes(query.toLowerCase())).sort((a, b) => (b.dateTime || '').localeCompare(a.dateTime || ''));
+  const activity = [...data.transactions].filter(t => (!reviewOnly || t.ingestion?.needsReview) && [t.note, t.detail].join(' ').toLowerCase().includes(query.toLowerCase())).sort((a, b) => (b.dateTime || '').localeCompare(a.dateTime || ''));
   return <SafeAreaView style={styles.screen}>
     <View style={[styles.row, { paddingHorizontal: 20, paddingVertical: 10 }]}><Text accessibilityRole="header" style={styles.title}>FinTrack</Text><Button title="Sign out" secondary disabled={mutating} onPress={logout} /></View>
     {!!notice && <View style={{ paddingHorizontal: 20, paddingBottom: 8 }}><Notice>{notice}</Notice></View>}
@@ -117,10 +121,10 @@ export default function Workspace({ auth, owner }: { auth: Auth; owner: string }
     {!resources ? <ActivityIndicator accessibilityLabel="Opening encrypted records" style={{ flex: 1 }} /> : !config ? <View style={styles.content}><Notice>Connect once to load your ledger currency before recording money. Existing users sign in with the same account as the web app.</Notice></View> : tab === 'Assistant' ? <Chat api={resources.api} config={config} refresh={refresh} active={active} onWriting={changeWriting} /> : tab === 'Activity' ? <FlatList
       data={activity.slice(0, limit)} keyExtractor={row => row._id} contentContainerStyle={styles.content}
       refreshControl={<RefreshControl refreshing={syncing} onRefresh={() => void refresh()} />}
-      ListHeaderComponent={<><Text style={styles.heading}>Activity</Text><Field label="Search transaction notes" value={query} onChangeText={v => { setQuery(v); setLimit(100); }} maxLength={100} /></>}
+      ListHeaderComponent={<><Text style={styles.heading}>Activity</Text><Field label="Search notes and details" value={query} onChangeText={v => { setQuery(v); setLimit(100); }} maxLength={100} /><Button title={reviewOnly ? "Show all transactions" : "Needs review only"} secondary onPress={() => { setReviewOnly(!reviewOnly); setLimit(100); }} /></>}
       ListEmptyComponent={<Notice>No matching records. Add a transaction or refresh.</Notice>}
       ListFooterComponent={activity.length > limit ? <Button title="Show more" secondary onPress={() => setLimit(n => n + 100)} /> : null}
-      renderItem={({ item }) => <Pressable accessibilityRole="button" accessibilityLabel={`Inspect ${item.note || item.type} ${item.amount}`} onPress={() => setSelected(item)}><Card><Text style={styles.title}>{item.note || item.type}</Text><Text style={styles.text}>{moneyText(item.amount || '0', config)}</Text><Text style={styles.muted}>{item.dateTime ? new Date(item.dateTime).toLocaleDateString() : ''} · {label(item.category || item.sourceAccount || item.destinationAccount)}</Text></Card></Pressable>}
+      renderItem={({ item }) => <Pressable accessibilityRole="button" accessibilityLabel={`Inspect ${item.note || item.type} ${item.amount}`} onPress={() => setSelected(item)}><Card><Text style={styles.title}>{item.detail || item.note || item.type}</Text><Text style={styles.text}>{moneyText(item.amount || '0', config)}</Text><Text style={styles.muted}>{item.dateTime ? new Date(item.dateTime).toLocaleDateString() : ''} · {label(item.category || item.sourceAccount || item.destinationAccount)}{item.ingestion?.needsReview ? ' · Needs review' : ''}</Text></Card></Pressable>}
     /> : <ScrollView contentContainerStyle={styles.content} refreshControl={<RefreshControl refreshing={syncing} onRefresh={() => void refresh()} />}>
       <Text accessibilityRole="header" style={styles.heading}>{tab === 'Today' ? 'Your money, today' : 'Make a plan'}</Text>
       {tab === 'Today' ? <>
@@ -137,7 +141,7 @@ export default function Workspace({ auth, owner }: { auth: Auth; owner: string }
       </> : <>
         <Notice>Get started by creating an account and income/expense categories. Funding savings uses transfers. Recurring schedules are managed through Assistant in this beta.</Notice>
         <Button title="New account" secondary onPress={() => setEditor({ entity: 'account' })} /><Button title="New saving goal" secondary onPress={() => setEditor({ entity: 'saving' })} /><Button title="New category / budget" secondary onPress={() => setEditor({ entity: 'category' })} />
-        <Text style={styles.title}>Accounts</Text>{data.accounts.map(row => <Card key={row._id}><Text style={styles.title}>{row.name}</Text><Text style={styles.text}>{moneyText(row.balance || '0', config)}</Text><Button title={`Edit ${row.name}`} secondary onPress={() => setEditor({ entity: 'account', row })} /></Card>)}
+        <Text style={styles.title}>Accounts</Text>{data.accounts.map(row => <Card key={row._id}><Text style={styles.title}>{row.name}</Text><Text style={styles.text}>{moneyText(row.balance || '0', config)}</Text><Button title={`Edit ${row.name}`} secondary onPress={() => setEditor({ entity: 'account', row })} /><Button title="Automatic tracking" secondary onPress={() => setTracking(row._id)} /></Card>)}
         <Text style={styles.title}>Savings</Text>{data.savings.map(row => <Card key={row._id}><Text style={styles.title}>{row.name}</Text><Text style={styles.text}>{moneyText(row.balance || '0', config)} of {moneyText(row.goal || '0', config)}</Text><Text style={styles.muted}>{row.goalDate && !row.goalDate.startsWith('0001-') ? new Date(row.goalDate).toLocaleDateString() : 'No deadline'}</Text><Button title={`Edit goal ${row.name}`} secondary onPress={() => setEditor({ entity: 'saving', row })} /></Card>)}
         <Text style={styles.title}>Categories and monthly budgets</Text>{data.categories.map(row => <Card key={row._id}><Text style={styles.title}>{row.name} · {row.type}</Text><Text style={styles.text}>{row.budget && row.budget !== '0' ? moneyText(row.budget, config) : 'No monthly limit'}</Text><Button title={`Edit budget ${row.name}`} secondary onPress={() => setEditor({ entity: 'category', row })} /></Card>)}
       </>}
@@ -147,7 +151,8 @@ export default function Workspace({ auth, owner }: { auth: Auth; owner: string }
     </View>
     {entry && config && <Entry config={config} accounts={allAccounts} categories={data.categories} save={saveDraft} close={() => setEntry(false)} />}
     {editor && config && <RecordEditor {...editor} config={config} save={saveProposal} close={() => setEditor(null)} />}
-    {selected && config && <Sheet title="Transaction details" busy={mutating} close={() => setSelected(null)}><Text style={styles.large}>{moneyText(selected.amount || '0', config)}</Text><Text style={styles.text}>{selected.note || selected.type}</Text><Text style={styles.text}>From: {label(selected.sourceAccount)}{ '\n'}To: {label(selected.destinationAccount)}{ '\n'}Category: {label(selected.category)}{ '\n'}Recorded: {selected.dateTime}</Text><Text selectable style={styles.muted}>ID: {selected._id}</Text><Button title="Correct in Assistant" secondary disabled={mutating} onPress={() => { setSelected(null); setTab('Assistant'); }} /><Button title="Delete transaction" danger disabled={mutating} onPress={() => deleteTransaction(selected)} /></Sheet>}
+    {tracking && resources && <TrackingSettings api={resources.api} account={tracking} close={() => setTracking(undefined)} />}
+    {selected && config && resources && <Sheet title="Transaction details" busy={mutating} close={() => setSelected(null)}><Text style={styles.large}>{moneyText(selected.amount || '0', config)}</Text><Text style={styles.text}>{selected.note || selected.type}</Text><Text style={styles.text}>From: {label(selected.sourceAccount)}{ '\n'}To: {label(selected.destinationAccount)}{ '\n'}Category: {label(selected.category)}{ '\n'}Recorded: {selected.dateTime}</Text><Text selectable style={styles.muted}>ID: {selected._id}</Text><TransactionClassification api={resources.api} row={selected} categories={data.categories} onSaved={async () => { setSelected(null); await refresh(); }} /><Button title="Correct in Assistant" secondary disabled={mutating} onPress={() => { setSelected(null); setTab('Assistant'); }} /><Button title="Delete transaction" danger disabled={mutating} onPress={() => deleteTransaction(selected)} /></Sheet>}
     {!active && <View accessibilityLabel="FinTrack hidden while inactive" style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, justifyContent: 'center', alignItems: 'center', backgroundColor: palette.paper }}><Text style={styles.heading}>FinTrack</Text></View>}
   </SafeAreaView>;
 }

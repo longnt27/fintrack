@@ -47,4 +47,5 @@ export const normalizeTransaction = (values: TransactionValues): Partial<Transac
     creator: localStorage.getItem('username') ?? '',
     isDeleted: false,
     note: values.note || '',
+    detail: values.detail,
 });

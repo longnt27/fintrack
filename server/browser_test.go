@@ -6,9 +6,11 @@ package main
 // endpoints are loopback-only and are never present in the application binary.
 import (
 	"context"
+	"database/sql"
 	"encoding/base64"
 	"encoding/json"
 	"fintrack/server/config"
+	"fintrack/server/ingestion"
 	"fintrack/server/model"
 	"fintrack/server/money"
 	"fintrack/server/service"
@@ -35,11 +37,27 @@ func TestBrowserHarness(t *testing.T) {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 	defer stop()
+	currency := "USD"
+	ingestionFixture := os.Getenv("FINTRACK_INGESTION_E2E") == "1"
+	if ingestionFixture {
+		currency = "VND"
+		admin, err := sql.Open("pgx", databaseURL)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer admin.Close()
+		name := "fintrack_browser_" + strings.ReplaceAll(uuid.NewString(), "-", "")
+		if _, err = admin.ExecContext(ctx, `CREATE DATABASE "`+name+`"`); err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _, _ = admin.Exec(`DROP DATABASE "` + name + `" WITH (FORCE)`) }()
+		databaseURL = strings.Replace(databaseURL, "/fintrack?", "/"+name+"?", 1)
+	}
 	if err := util.InitDB(ctx, databaseURL); err != nil {
 		t.Fatal(err)
 	}
 	defer util.CloseDB()
-	if err := util.EnsureLedger(ctx, "USD"); err != nil {
+	if err := util.EnsureLedger(ctx, currency); err != nil {
 		t.Fatal(err)
 	}
 	ids := map[string]string{"alice@example.test": "11111111-1111-4111-8111-111111111111", "bob@example.test": "22222222-2222-4222-8222-222222222222"}
@@ -48,7 +66,7 @@ func TestBrowserHarness(t *testing.T) {
 		if strings.HasPrefix(email, "bob") {
 			name = "Bob"
 		}
-		owned := money.WithCurrency(context.WithValue(ctx, util.UserIdKey, id), "USD")
+		owned := money.WithCurrency(context.WithValue(ctx, util.UserIdKey, id), currency)
 		if _, err := service.AddAccount(owned, model.Account{Name: name + " Wallet", Icon: "W", Balance: money.Must("100")}); err != nil {
 			t.Fatal(err)
 		}
@@ -66,6 +84,30 @@ func TestBrowserHarness(t *testing.T) {
 		w.Header().Set("Access-Control-Allow-Methods", "GET,POST,PATCH,DELETE,OPTIONS")
 		if r.Method == "OPTIONS" {
 			w.WriteHeader(204)
+			return
+		}
+		if ingestionFixture && r.URL.Path == "/rest/v1/rpc/enqueue_bank_notification" && r.Method == "POST" {
+			if r.Header.Get("apikey") != "private-ingestion-browser-key" {
+				w.WriteHeader(401)
+				return
+			}
+			var input struct {
+				Hash     string          `json:"p_hash"`
+				Channel  string          `json:"p_channel"`
+				Delivery string          `json:"p_delivery"`
+				Payload  json.RawMessage `json:"p_payload"`
+				Test     bool            `json:"p_test"`
+			}
+			if json.NewDecoder(http.MaxBytesReader(w, r.Body, 24<<10)).Decode(&input) != nil {
+				w.WriteHeader(400)
+				return
+			}
+			var accepted bool
+			if err := util.DB.QueryRowContext(r.Context(), `SELECT enqueue_bank_notification($1,$2,$3,$4,$5)`, input.Hash, input.Channel, input.Delivery, input.Payload, input.Test).Scan(&accepted); err != nil {
+				w.WriteHeader(500)
+				return
+			}
+			_ = json.NewEncoder(w).Encode(accepted)
 			return
 		}
 		mu.Lock()
@@ -141,12 +183,17 @@ func TestBrowserHarness(t *testing.T) {
 	}
 	defer auth.Close()
 	go func() { _ = auth.Serve(authListener) }()
-	api := &http.Server{Handler: newRouter(config.Config{Environment: "development", LedgerCurrency: "USD", SupabaseURL: "http://127.0.0.1:8089", SupabaseKey: "public-ci-only", AllowedOrigins: []string{"http://127.0.0.1:5173"}}), ReadHeaderTimeout: 5 * time.Second}
+	api := &http.Server{Handler: newRouter(config.Config{Environment: "development", LedgerCurrency: currency, SupabaseURL: "http://127.0.0.1:8089", SupabaseKey: "public-ci-only", AllowedOrigins: []string{"http://127.0.0.1:5173"}}), ReadHeaderTimeout: 5 * time.Second}
 	apiListener, err := net.Listen("tcp", "127.0.0.1:8080")
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer api.Close()
 	go func() { _ = api.Serve(apiListener) }()
+	if ingestionFixture {
+		workerDone := make(chan struct{})
+		go func() { defer close(workerDone); ingestion.Run(ctx, currency) }()
+		defer func() { stop(); <-workerDone }()
+	}
 	<-ctx.Done()
 }

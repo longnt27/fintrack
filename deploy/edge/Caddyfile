@@ -1,5 +1,14 @@
 {
     admin off
+    log {
+        format filter {
+            wrap json
+            fields {
+                request>uri delete
+                request>headers delete
+            }
+        }
+    }
     http_port 8080
     https_port 8443
     auto_https disable_redirects
@@ -25,7 +34,7 @@ https://{$APP_DOMAIN} {
         flush_interval -1
         transport http {
             dial_timeout 5s
-            response_header_timeout 15s
+            response_header_timeout 22s
         }
     }
     # No access logs containing paths, cookies, bearer tokens or query strings.

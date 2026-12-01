@@ -45,8 +45,8 @@ export async function addEntity<T extends object>(url: string, store: string, en
     };
     return store === 'transactions' ? transactionRequest(body, localStorage.getItem('username') ?? '', send) : send();
 }
-export async function updateEntity<T>(url: string, store: string, id: string, updated: T) {
-    const response = await apiFetch(`${url}/update/${encodeURIComponent(id)}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(store === 'notifications' ? updated : { ...updated, currency: getLedgerConfig().currency }) });
+export async function updateEntity<T>(url: string, store: string, id: string, updated: T, revision?: string) {
+    const response = await apiFetch(`${url}/update/${encodeURIComponent(id)}`, { method: 'PUT', headers: { 'Content-Type': 'application/json', ...(revision ? { 'If-Match': '"' + revision + '"' } : {}) }, body: JSON.stringify(store === 'notifications' ? updated : { ...updated, currency: getLedgerConfig().currency }) });
     await requireSuccess(response);
     syncChanged(store);
 }

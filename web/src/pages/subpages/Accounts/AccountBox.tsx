@@ -9,6 +9,7 @@ import { Button,Modal,Typography } from "antd";
 import dayjs from "dayjs";
 import React,{ useEffect,useState } from "react";
 
+import AccountTracking from "@/components/AccountTracking";
 import Balance from "@/components/Balance";
 import RoundedBox from "@/components/RoundedBox";
 import AccountForm from "@/components/forms/AccountForm";
@@ -25,6 +26,7 @@ interface AccountBoxProps {
 const AccountBox: React.FC<AccountBoxProps> = ({ account }) => {
     const [percentChange, setPercentChange] = useState<number | null>(null);
     const [isEditModalOpen, setIsEditModalOpen] = useState(false);
+    const [trackingOpen, setTrackingOpen] = useState(false);
     const [isInfoModalOpen, setIsInfoModalOpen] = useState(false);
 
     useEffect(() => {
@@ -110,6 +112,7 @@ const AccountBox: React.FC<AccountBoxProps> = ({ account }) => {
                 <Title level={5} style={{ marginBottom: 10 }}>{account.name}</Title>
                 <Balance amount={account.balance} type="" size="l" align="left" />
                 <div style={{ marginTop: 10 }}>{renderChange()}</div>
+                <Button size="small" onClick={() => setTrackingOpen(true)}>Automatic tracking</Button>
             </RoundedBox>
 
             <Modal
@@ -126,6 +129,8 @@ const AccountBox: React.FC<AccountBoxProps> = ({ account }) => {
                     onCancel={() => setIsEditModalOpen(false)}
                 />
             </Modal>
+
+            {trackingOpen && <AccountTracking id={account._id} name={account.name} close={() => setTrackingOpen(false)} />}
 
             <AccountInfoModal
                 account={account}

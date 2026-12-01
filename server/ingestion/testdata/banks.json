@@ -1,0 +1,7 @@
+[
+  {"provider":"techcombank","type":"TECH_IN","body":"Techcombank TK **1234 | +125,000 VND | 2026-02-14T12:15:00+07:00 | REF TCB2514 | EXTERNAL | Synthetic payroll","amount":"125000"},
+  {"provider":"techcombank","type":"TECH_OUT","body":"Techcombank TK **1234 | -34,500 VND | 2026-02-14T12:15:00+07:00 | REF TCB2515 | MOMO | MoMo","amount":"34500"},
+  {"provider":"techcombank","type":"TECH_PAY_CARD","body":"Techcombank TK **1234 | -45,000 VND | 2026-02-14T12:15:00+07:00 | REF TCB2516 | CARD_REPAYMENT cake:5678 | Synthetic repayment","amount":"45000"},
+  {"provider":"cake","type":"CARD_1_OUT","body":"Cake credit card **5678: purchase 45,000 VND at Synthetic Cafe | 2026-02-14T12:15:00+07:00 | REF CAKE2514 | lunch","amount":"45000"},
+  {"provider":"vpbank","type":"CARD_2_OUT","body":"VPBank credit card **9012 | POS 300,000 VND | Merchant Synthetic Market | 2026-02-14T12:15:00+07:00 | REF VP2514 | groceries","amount":"300000"}
+]

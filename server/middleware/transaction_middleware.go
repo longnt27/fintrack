@@ -8,6 +8,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 	"net/http"
+	"strings"
 	"time"
 )
 
@@ -42,6 +43,7 @@ func TransactionFormatMiddleware() gin.HandlerFunc {
 			DestinationAccount string       `json:"destinationAccount"`
 			Category           string       `json:"category"`
 			Note               string       `json:"note"`
+			Detail             *string      `json:"detail"`
 			IsDeleted          bool         `json:"isDeleted"`
 		}
 		var _transaction Transaction
@@ -81,6 +83,15 @@ func TransactionFormatMiddleware() gin.HandlerFunc {
 					"{income|expense|transfer}, but got `" +
 					_transaction.Type + "`",
 			})
+			return
+		}
+
+		if _transaction.Detail != nil {
+			detail := strings.TrimSpace(*_transaction.Detail)
+			_transaction.Detail = &detail
+		}
+		if _transaction.Detail != nil && len(*_transaction.Detail) > 120 {
+			c.AbortWithStatusJSON(400, gin.H{"error": "detail exceeds 120 bytes"})
 			return
 		}
 
@@ -200,6 +211,7 @@ func TransactionFormatMiddleware() gin.HandlerFunc {
 			DestinationAccount: dstID,
 			Category:           category.ID,
 			Note:               _transaction.Note,
+			Detail:             _transaction.Detail,
 		}
 
 		c.Set("transaction", transaction)

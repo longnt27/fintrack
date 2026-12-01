@@ -9,6 +9,15 @@ export interface Transaction {
   destinationAccount?: string;
   category?: string;
   note: string;
+  detail?: string;
+  ingestion?: {
+    eventType: string;
+    predictedCategory?: string | null;
+    predictedDetail: string;
+    categoryConfidence: number;
+    detailConfidence: number;
+    needsReview: boolean;
+  };
   lastUpdate: Date;
   isDeleted: boolean;
 }
